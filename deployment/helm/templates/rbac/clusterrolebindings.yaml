@@ -1,0 +1,32 @@
+---
+# ClusterRoleBinding: cyclops-backend → cyclops-cluster-observer
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cyclops-backend-observer
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cyclops-cluster-observer
+subjects:
+- kind: ServiceAccount
+  name: cyclops-backend
+  namespace: {{ .Values.global.namespace }}
+---
+# ClusterRoleBinding: cyclops-change-detection → cyclops-event-watcher
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cyclops-change-detection-watcher
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cyclops-event-watcher
+subjects:
+- kind: ServiceAccount
+  name: cyclops-change-detection
+  namespace: {{ .Values.global.namespace }}

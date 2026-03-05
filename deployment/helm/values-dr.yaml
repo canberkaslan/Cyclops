@@ -1,0 +1,26 @@
+# =============================================================================
+# Cyclops — DR (Disaster Recovery) ortamı değerleri
+# Cluster: ocpdr01
+# DR ortamı prod ile aynı konfigürasyonda — minimal kaynak
+# =============================================================================
+
+route:
+  host: "cyclops.apps.ocpdr01.domain.bankanet.com.tr"
+
+global:
+  storageClass: "px-csi-db"
+
+clickhouse:
+  retentionDays: 180
+  storage: "50Gi"
+
+neo4j:
+  storage: "20Gi"
+
+backend:
+  replicaCount: 1    # DR'da minimum replica
+  hpa:
+    enabled: false
+
+ingestionService:
+  replicaCount: 1

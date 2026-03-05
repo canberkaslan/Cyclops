@@ -1,0 +1,37 @@
+{{/*
+  ⚠️ CLUSTER-ADMIN GEREKTİRİR
+  Bu dosya Helm install sırasında cluster-admin olmayan kullanıcı tarafından
+  uygulanamaz. Ayrı bir "bootstrap" adımı olarak cluster-admin tarafından
+  bir kez uygulanması gerekir.
+
+  Manuel uygulama:
+    oc adm policy add-scc-to-user privileged \
+      -z inspektor-gadget \
+      -n {{ .Values.global.namespace }}
+
+  Veya aşağıdaki YAML:
+    oc apply -f - <<EOF
+    apiVersion: security.openshift.io/v1
+    kind: SecurityContextConstraints
+    metadata:
+      name: cyclops-gadget-scc
+    ...
+    EOF
+*/}}
+---
+# OCP: Inspektor Gadget ServiceAccount — eBPF için privileged SCC zorunlu
+# Bu kaynaklar cluster-admin yetkisi gerektirir.
+# Helm install'dan ÖNCE cluster-admin tarafından bir kez uygulanır.
+#
+# Uygulama komutu:
+#   oc adm policy add-scc-to-user privileged \
+#     -z inspektor-gadget -n {{ .Values.global.namespace }}
+#
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: inspektor-gadget
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: inspektor-gadget

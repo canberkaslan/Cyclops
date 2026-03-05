@@ -1,0 +1,225 @@
+---
+# OCP: inspektor-gadget DaemonSet
+# ⚠️ privileged SCC zorunlu — tüm worker node'larında çalışır
+# Prereq: oc adm policy add-scc-to-user privileged -z inspektor-gadget -n {{ .Values.global.namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inspektor-gadget-config
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: inspektor-gadget
+data:
+  config.yaml: |
+    operator:
+      oci:
+        verify-image: false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: inspektor-gadget
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: inspektor-gadget
+    k8s-app: inspektor-gadget
+spec:
+  selector:
+    matchLabels:
+      app: inspektor-gadget
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: inspektor-gadget
+        k8s-app: gadget
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "2223"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: inspektor-gadget
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      nodeSelector:
+        kubernetes.io/os: linux
+      # Worker node'larında çalış, control-plane/infra node'larını atla
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+              - key: node-role.kubernetes.io/master
+                operator: DoesNotExist
+              - key: node-role.kubernetes.io/infra
+                operator: DoesNotExist
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+      containers:
+      - name: gadget
+        # ⚠️ Bu image JFrog'a mirror'lanmalı:
+        # docker pull {{ .Values.inspektorGadget.image }}:{{ .Values.inspektorGadget.imageTag }}
+        # docker tag ... {{ .Values.global.gadgetImageRegistry }}/inspektor-gadget:{{ .Values.inspektorGadget.imageTag }}
+        # docker push {{ .Values.global.gadgetImageRegistry }}/inspektor-gadget:{{ .Values.inspektorGadget.imageTag }}
+        image: "{{ .Values.global.gadgetImageRegistry }}/inspektor-gadget:{{ .Values.inspektorGadget.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        terminationMessagePolicy: FallbackToLogsOnError
+        command:
+        - /bin/gadgettracermanager
+        - -serve
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/cleanup"]
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: GADGET_POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+        - name: GADGET_IMAGE
+          value: "{{ .Values.global.gadgetImageRegistry }}/inspektor-gadget"
+        - name: HOST_ROOT
+          value: "/host"
+        - name: IG_EXPERIMENTAL
+          value: "false"
+        # OCP: privileged SCC ile çalışır
+        securityContext:
+          privileged: true
+          readOnlyRootFilesystem: true
+          seLinuxOptions:
+            type: spc_t
+          capabilities:
+            drop: ["ALL"]
+            add:
+            - SYS_ADMIN
+            - SYSLOG
+            - SYS_PTRACE
+            - SYS_RESOURCE
+            - IPC_LOCK
+            - NET_RAW
+            - NET_ADMIN
+        resources:
+          {{- toYaml .Values.inspektorGadget.resources | nindent 10 }}
+        startupProbe:
+          exec:
+            command: ["/bin/gadgettracermanager", "-liveness"]
+          failureThreshold: 12
+          periodSeconds: 5
+        readinessProbe:
+          exec:
+            command: ["/bin/gadgettracermanager", "-liveness"]
+          periodSeconds: 5
+          timeoutSeconds: 2
+        livenessProbe:
+          exec:
+            command: ["/bin/gadgettracermanager", "-liveness"]
+          periodSeconds: 5
+          timeoutSeconds: 2
+        volumeMounts:
+        - name: host-bin
+          mountPath: /host/bin
+          readOnly: true
+        - name: host-etc
+          mountPath: /host/etc
+        - name: host-opt
+          mountPath: /host/opt
+        - name: host-usr
+          mountPath: /host/usr
+          readOnly: true
+        - name: host-run
+          mountPath: /host/run
+          readOnly: true
+        - name: host-var
+          mountPath: /host/var
+          readOnly: true
+        - name: host-proc
+          mountPath: /host/proc
+          readOnly: true
+        - name: host-run
+          mountPath: /run
+        - name: debugfs
+          mountPath: /sys/kernel/debug
+        - name: cgroup
+          mountPath: /sys/fs/cgroup
+          readOnly: true
+        - name: bpffs
+          mountPath: /sys/fs/bpf
+        - name: oci
+          mountPath: /var/lib/ig
+        - name: gadget-config
+          mountPath: /etc/ig
+          readOnly: true
+        - name: wasm-cache
+          mountPath: /var/run/ig/wasm-cache
+      volumes:
+      - name: host-bin
+        hostPath:
+          path: /bin
+      - name: host-etc
+        hostPath:
+          path: /etc
+      - name: host-opt
+        hostPath:
+          path: /opt
+      - name: host-usr
+        hostPath:
+          path: /usr
+      - name: host-proc
+        hostPath:
+          path: /proc
+      - name: host-run
+        hostPath:
+          path: /run
+      - name: host-var
+        hostPath:
+          path: /var
+      - name: cgroup
+        hostPath:
+          path: /sys/fs/cgroup
+      - name: bpffs
+        hostPath:
+          path: /sys/fs/bpf
+      - name: debugfs
+        hostPath:
+          path: /sys/kernel/debug
+      - name: oci
+        emptyDir: {}
+      - name: gadget-config
+        configMap:
+          name: inspektor-gadget-config
+          defaultMode: 0400
+      - name: wasm-cache
+        emptyDir: {}
+---
+# In-cluster gRPC service — ingestion-service bu servise bağlanır
+apiVersion: v1
+kind: Service
+metadata:
+  name: inspektor-gadget
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: inspektor-gadget
+spec:
+  type: ClusterIP
+  selector:
+    app: inspektor-gadget
+  ports:
+  - name: grpc
+    port: 16060
+    targetPort: 16060
+    protocol: TCP

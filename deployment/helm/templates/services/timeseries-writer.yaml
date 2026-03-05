@@ -1,0 +1,87 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: timeseries-writer
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: timeseries-writer
+spec:
+  type: ClusterIP
+  selector:
+    app: timeseries-writer
+  ports:
+  - port: 5003
+    targetPort: 5003
+    name: grpc
+    appProtocol: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: timeseries-writer
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: timeseries-writer
+spec:
+  replicas: {{ .Values.timeseriesWriter.replicaCount }}
+  selector:
+    matchLabels:
+      app: timeseries-writer
+  template:
+    metadata:
+      labels:
+        app: timeseries-writer
+        app.kubernetes.io/component: timeseries-writer
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: timeseries-writer
+        image: "{{ .Values.global.imageRegistry }}/timeseries-writer:{{ .Values.global.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5003
+          name: grpc
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        envFrom:
+        - configMapRef:
+            name: cyclops-config
+        env:
+        - name: GRPC_PORT
+          value: "5003"
+        - name: RABBITMQ_URL
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: rabbitmq-url
+        - name: CLICKHOUSE_URL
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: clickhouse-url
+        resources:
+          {{- toYaml .Values.timeseriesWriter.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5003'); ch.close()"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5003'); ch.close()"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

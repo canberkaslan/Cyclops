@@ -1,0 +1,179 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clickhouse
+spec:
+  clusterIP: None
+  selector:
+    app: clickhouse
+  ports:
+  - port: 8123
+    targetPort: 8123
+    name: http
+  - port: 9000
+    targetPort: 9000
+    name: tcp
+---
+# ClickHouse TTL init ConfigMap
+# retentionDays values.yaml'dan gelir, her ortam için farklı olabilir
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-init
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clickhouse
+data:
+  01-schema.sql: |
+    CREATE DATABASE IF NOT EXISTS cyclops;
+
+    CREATE TABLE IF NOT EXISTS cyclops.network_events (
+      event_time    DateTime DEFAULT now(),
+      namespace     String,
+      pod_name      String,
+      container     String,
+      src_ip        String,
+      dst_ip        String,
+      src_port      UInt16,
+      dst_port      UInt16,
+      protocol      String,
+      bytes_sent    UInt64,
+      bytes_recv    UInt64,
+      analysis_id   UInt32
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(event_time)
+    ORDER BY (namespace, pod_name, event_time)
+    TTL event_time + INTERVAL {{ .Values.clickhouse.retentionDays }} DAY
+    SETTINGS index_granularity = 8192;
+
+    CREATE TABLE IF NOT EXISTS cyclops.dns_events (
+      event_time    DateTime DEFAULT now(),
+      namespace     String,
+      pod_name      String,
+      query         String,
+      response      String,
+      qtype         String,
+      analysis_id   UInt32
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(event_time)
+    ORDER BY (namespace, pod_name, event_time)
+    TTL event_time + INTERVAL {{ .Values.clickhouse.retentionDays }} DAY
+    SETTINGS index_granularity = 8192;
+
+    CREATE TABLE IF NOT EXISTS cyclops.process_events (
+      event_time    DateTime DEFAULT now(),
+      namespace     String,
+      pod_name      String,
+      container     String,
+      pid           UInt32,
+      ppid          UInt32,
+      comm          String,
+      args          String,
+      analysis_id   UInt32
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(event_time)
+    ORDER BY (namespace, pod_name, event_time)
+    TTL event_time + INTERVAL {{ .Values.clickhouse.retentionDays }} DAY
+    SETTINGS index_granularity = 8192;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clickhouse
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+        app.kubernetes.io/component: clickhouse
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: clickhouse
+        image: "{{ .Values.global.imageRegistry }}/clickhouse-server:23-alpine"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8123
+          name: http
+        - containerPort: 9000
+          name: tcp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop: ["ALL"]
+        env:
+        - name: CLICKHOUSE_DB
+          value: cyclops
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: clickhouse-username
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: clickhouse-password
+        resources:
+          {{- toYaml .Values.clickhouse.resources | nindent 10 }}
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 8123
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 8123
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/clickhouse
+        - name: init-sql
+          mountPath: /docker-entrypoint-initdb.d
+          readOnly: true
+      volumes:
+      - name: init-sql
+        configMap:
+          name: clickhouse-init
+      initContainers:
+      - name: set-ulimits
+        image: "{{ .Values.global.imageRegistry }}/busybox:latest"
+        command: ["sh", "-c", "ulimit -n 262144 || true"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+      labels:
+        app: clickhouse
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: {{ .Values.global.storageClass | quote }}
+      resources:
+        requests:
+          storage: {{ .Values.clickhouse.storage | quote }}

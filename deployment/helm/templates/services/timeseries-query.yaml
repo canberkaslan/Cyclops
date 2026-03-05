@@ -1,0 +1,82 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: timeseries-query
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: timeseries-query
+spec:
+  type: ClusterIP
+  selector:
+    app: timeseries-query
+  ports:
+  - port: 5005
+    targetPort: 5005
+    name: grpc
+    appProtocol: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: timeseries-query
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: timeseries-query
+spec:
+  replicas: {{ .Values.timeseriesQuery.replicaCount }}
+  selector:
+    matchLabels:
+      app: timeseries-query
+  template:
+    metadata:
+      labels:
+        app: timeseries-query
+        app.kubernetes.io/component: timeseries-query
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: timeseries-query
+        image: "{{ .Values.global.imageRegistry }}/timeseries-query:{{ .Values.global.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5005
+          name: grpc
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        envFrom:
+        - configMapRef:
+            name: cyclops-config
+        env:
+        - name: GRPC_PORT
+          value: "5005"
+        - name: CLICKHOUSE_URL
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: clickhouse-url
+        resources:
+          {{- toYaml .Values.timeseriesQuery.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5005'); ch.close()"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5005'); ch.close()"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

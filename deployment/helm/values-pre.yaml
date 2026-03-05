@@ -1,0 +1,31 @@
+# =============================================================================
+# Cyclops — PRE (Pre-Production) ortamı değerleri
+# Cluster: ocppre01
+# =============================================================================
+
+route:
+  host: "cyclops.apps.ocppre01.domain.bankanet.com.tr"
+
+global:
+  storageClass: "px-csi-db"
+
+clickhouse:
+  retentionDays: 90
+  storage: "30Gi"
+
+neo4j:
+  storage: "10Gi"
+
+backend:
+  replicaCount: 2
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+
+ingestionService:
+  replicaCount: 1
+  hpa:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 2

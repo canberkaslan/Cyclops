@@ -1,0 +1,33 @@
+---
+# Role: cyclops-namespace-ops
+# cyclops-app SA için — sadece kendi namespace'inde configmap/service operasyonları
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cyclops-namespace-ops
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+rules:
+- apiGroups: [""]
+  resources: ["configmaps", "services"]
+  verbs: ["get", "list", "watch", "create", "update", "patch"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cyclops-app-namespace-ops
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cyclops-namespace-ops
+subjects:
+- kind: ServiceAccount
+  name: cyclops-app
+  namespace: {{ .Values.global.namespace }}

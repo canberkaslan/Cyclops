@@ -1,0 +1,63 @@
+---
+# ServiceAccount for Cyclops Backend
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cyclops-backend
+  namespace: {{OPENSHIFT_NAMESPACE}}
+  labels:
+    app.kubernetes.io/name: cyclops
+    app.kubernetes.io/component: backend
+---
+# NOTE: ClusterRole and ClusterRoleBinding are OPTIONAL
+# They require cluster-admin permissions to create
+# If you need cluster-wide monitoring, ask admin to create:
+#
+# oc create clusterrole cyclops-backend-reader \
+#   --verb=get,list,watch \
+#   --resource=pods,services,namespaces,nodes,events,deployments,statefulsets
+#
+# oc create clusterrolebinding cyclops-backend-reader-binding \
+#   --clusterrole=cyclops-backend-reader \
+#   --serviceaccount={{OPENSHIFT_NAMESPACE}}:cyclops-backend
+#
+# Without ClusterRole: Cyclops will only monitor its own namespace
+---
+# Role for Cyclops namespace operations
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: {{OPENSHIFT_NAMESPACE}}
+  name: cyclops-namespace-admin
+rules:
+- apiGroups: [""]
+  resources: ["configmaps", "secrets", "services"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "watch", "create", "update", "patch"]
+---
+# RoleBinding for namespace operations
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cyclops-namespace-admin-binding
+  namespace: {{OPENSHIFT_NAMESPACE}}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cyclops-namespace-admin
+subjects:
+- kind: ServiceAccount
+  name: cyclops-backend
+  namespace: {{OPENSHIFT_NAMESPACE}}
+---
+# ServiceAccount for Frontend (minimal permissions)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cyclops-frontend
+  namespace: {{OPENSHIFT_NAMESPACE}}
+  labels:
+    app.kubernetes.io/name: cyclops
+    app.kubernetes.io/component: frontend

@@ -1,0 +1,113 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestion-service
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion-service
+spec:
+  type: ClusterIP
+  selector:
+    app: ingestion-service
+  ports:
+  - port: 5000
+    targetPort: 5000
+    name: grpc
+    appProtocol: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion-service
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion-service
+spec:
+  replicas: {{ .Values.ingestionService.replicaCount }}
+  selector:
+    matchLabels:
+      app: ingestion-service
+  template:
+    metadata:
+      labels:
+        app: ingestion-service
+        app.kubernetes.io/component: ingestion-service
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: ingestion-service
+        image: "{{ .Values.global.imageRegistry }}/ingestion-service:{{ .Values.global.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5000
+          name: grpc
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        envFrom:
+        - configMapRef:
+            name: cyclops-config
+        env:
+        - name: GRPC_PORT
+          value: "5000"
+        - name: RABBITMQ_URL
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: rabbitmq-url
+        # Inspektor Gadget: in-cluster gRPC (single-cluster mode)
+        - name: GADGET_PROTOCOL
+          value: "grpc"
+        - name: GADGET_ENDPOINT
+          value: "inspektor-gadget.{{ .Values.global.namespace }}.svc.cluster.local:16060"
+        resources:
+          {{- toYaml .Values.ingestionService.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5000'); ch.close()"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+        readinessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5000'); ch.close()"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+{{- if .Values.ingestionService.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ingestion-service-hpa
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ingestion-service
+  minReplicas: {{ .Values.ingestionService.hpa.minReplicas }}
+  maxReplicas: {{ .Values.ingestionService.hpa.maxReplicas }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ .Values.ingestionService.hpa.targetCPUUtilizationPercentage }}
+{{- end }}

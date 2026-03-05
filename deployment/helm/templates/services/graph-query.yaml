@@ -1,0 +1,82 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graph-query
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: graph-query
+spec:
+  type: ClusterIP
+  selector:
+    app: graph-query
+  ports:
+  - port: 5006
+    targetPort: 5006
+    name: grpc
+    appProtocol: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graph-query
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: graph-query
+spec:
+  replicas: {{ .Values.graphQuery.replicaCount }}
+  selector:
+    matchLabels:
+      app: graph-query
+  template:
+    metadata:
+      labels:
+        app: graph-query
+        app.kubernetes.io/component: graph-query
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: graph-query
+        image: "{{ .Values.global.imageRegistry }}/graph-query:{{ .Values.global.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5006
+          name: grpc
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        envFrom:
+        - configMapRef:
+            name: cyclops-config
+        env:
+        - name: GRPC_PORT
+          value: "5006"
+        - name: NEO4J_URI
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: neo4j-url
+        resources:
+          {{- toYaml .Values.graphQuery.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5006'); ch.close()"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5006'); ch.close()"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

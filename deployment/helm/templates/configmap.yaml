@@ -1,0 +1,50 @@
+---
+# Cyclops uygulama konfigürasyonu
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cyclops-config
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+data:
+  # Ortam bilgisi
+  ENVIRONMENT: {{ .Release.Name | quote }}
+  LOG_LEVEL: "INFO"
+  IN_CLUSTER_CONFIG: "true"
+
+  # Servis endpoint'leri (in-cluster DNS)
+  ANALYSIS_ORCHESTRATOR_URL: "analysis-orchestrator:5002"
+  INGESTION_SERVICE_URL: "ingestion-service:5000"
+  TIMESERIES_WRITER_URL: "timeseries-writer:5003"
+  GRAPH_WRITER_URL: "graph-writer:5004"
+  TIMESERIES_QUERY_URL: "timeseries-query:5005"
+  GRAPH_QUERY_URL: "graph-query:5006"
+
+  # Inspektor Gadget in-cluster endpoint (gRPC)
+  GADGET_ENDPOINT: "inspektor-gadget.{{ .Values.global.namespace }}.svc.cluster.local:16060"
+  GADGET_PROTOCOL: "grpc"
+
+  # Database host'ları
+  POSTGRES_HOST: "postgresql"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: {{ .Values.postgresql.database | quote }}
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  NEO4J_HOST: "neo4j"
+  NEO4J_BOLT_PORT: "7687"
+  CLICKHOUSE_HOST: "clickhouse"
+  CLICKHOUSE_HTTP_PORT: "8123"
+  CLICKHOUSE_TCP_PORT: "9000"
+  CLICKHOUSE_DB: "cyclops"
+
+  # ClickHouse TTL (gün)
+  CLICKHOUSE_RETENTION_DAYS: {{ .Values.clickhouse.retentionDays | quote }}
+
+  # Inspektor Gadget config
+  inspektor-gadget-config.yaml: |
+    operator:
+      oci:
+        verify-image: false

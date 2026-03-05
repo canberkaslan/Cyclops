@@ -1,0 +1,87 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graph-writer
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: graph-writer
+spec:
+  type: ClusterIP
+  selector:
+    app: graph-writer
+  ports:
+  - port: 5004
+    targetPort: 5004
+    name: grpc
+    appProtocol: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graph-writer
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: graph-writer
+spec:
+  replicas: {{ .Values.graphWriter.replicaCount }}
+  selector:
+    matchLabels:
+      app: graph-writer
+  template:
+    metadata:
+      labels:
+        app: graph-writer
+        app.kubernetes.io/component: graph-writer
+    spec:
+      serviceAccountName: cyclops-app
+      securityContext: {}
+      {{- include "cyclops.imagePullSecrets" . | nindent 6 }}
+      containers:
+      - name: graph-writer
+        image: "{{ .Values.global.imageRegistry }}/graph-writer:{{ .Values.global.imageTag }}"
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5004
+          name: grpc
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        envFrom:
+        - configMapRef:
+            name: cyclops-config
+        env:
+        - name: GRPC_PORT
+          value: "5004"
+        - name: RABBITMQ_URL
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: rabbitmq-url
+        - name: NEO4J_URI
+          valueFrom:
+            secretKeyRef:
+              name: cyclops-db-credentials
+              key: neo4j-url
+        resources:
+          {{- toYaml .Values.graphWriter.resources | nindent 10 }}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5004'); ch.close()"]
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          exec:
+            command: ["python", "-c", "import grpc; ch=grpc.insecure_channel('localhost:5004'); ch.close()"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

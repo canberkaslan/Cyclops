@@ -1,0 +1,17 @@
+apiVersion: v2
+name: cyclops
+description: >
+  Cyclops — eBPF tabanlı OpenShift observability platformu.
+  Network flow analizi, dependency mapping, change detection ve
+  security posture scoring. Per-cluster deployment modeli.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - observability
+  - ebpf
+  - openshift
+  - dependency-mapping
+  - network-analysis
+maintainers:
+  - name: Cyclops Team

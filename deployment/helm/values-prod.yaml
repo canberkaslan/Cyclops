@@ -1,0 +1,46 @@
+# =============================================================================
+# Cyclops — PROD ortamı değerleri
+# Cluster: ocpprod01
+# =============================================================================
+
+route:
+  host: "cyclops.apps.ocpprod01.domain.bankanet.com.tr"
+
+global:
+  storageClass: "px-csi-db"
+
+clickhouse:
+  retentionDays: 365   # prod'da 1 yıl
+  storage: "100Gi"
+
+neo4j:
+  storage: "20Gi"
+
+postgresql:
+  storage: "10Gi"
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
+
+backend:
+  replicaCount: 3
+  hpa:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+
+ingestionService:
+  replicaCount: 2
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+frontend:
+  replicaCount: 2

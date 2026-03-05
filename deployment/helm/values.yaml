@@ -1,0 +1,235 @@
+# =============================================================================
+# Cyclops Helm Chart — Default Values
+# Bu dosya tüm ortamlar için default değerleri içerir.
+# Per-ortam override: values-test.yaml, values-pre.yaml, values-dr.yaml, values-prod.yaml
+# =============================================================================
+
+global:
+  # Kubernetes namespace
+  namespace: cyclops
+
+  # JFrog Artifactory image registry
+  imageRegistry: "techrepo.domain.bankanet.com.tr:443/apis-docker-local/cyclops"
+
+  # Inspektor Gadget community image — JFrog'a mirror'lanmalı!
+  # Komut: docker pull ghcr.io/inspektor-gadget/inspektor-gadget:v0.48.0
+  #        docker tag ... techrepo.domain.bankanet.com.tr:443/apis-docker-local/thirdparty/inspektor-gadget:v0.48.0
+  #        docker push ...
+  gadgetImageRegistry: "techrepo.domain.bankanet.com.tr:443/apis-docker-local/thirdparty"
+
+  # Default image tag — CI/CD pipeline override eder
+  imageTag: "1.0.0"
+
+  # Portworx StorageClass — px-csi-db veya diğerleri
+  storageClass: "px-csi-db"
+
+  # JFrog pull secret adı — namespace'de manuel oluşturulacak
+  # oc create secret docker-registry jfrog-pull-secret \
+  #   --docker-server=techrepo.domain.bankanet.com.tr:443 \
+  #   --docker-username=<user> --docker-password=<token> \
+  #   -n cyclops
+  imagePullSecretName: "jfrog-pull-secret"
+
+# =============================================================================
+# OpenShift Route
+# TLS: edge termination, wildcard cert cluster-wide tanımlı
+# =============================================================================
+route:
+  # Override per environment
+  host: "cyclops.apps.ocptest01.domain.bankanet.com.tr"
+  tls:
+    enabled: true
+    termination: edge
+    # insecureEdgeTerminationPolicy: Redirect  # HTTP → HTTPS yönlendirme
+    insecureEdgeTerminationPolicy: Redirect
+
+# =============================================================================
+# Database Credentials
+# Internal git repo — production'da CI/CD Variable Group üzerinden inject edilmeli
+# =============================================================================
+postgresql:
+  username: cyclops
+  password: "cyclops-pg-pass-changeme"
+  database: cyclops
+  storage: "10Gi"
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "2Gi"
+
+redis:
+  password: "cyclops-redis-pass-changeme"
+  storage: "2Gi"
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+rabbitmq:
+  username: cyclops
+  password: "cyclops-rmq-pass-changeme"
+  storage: "5Gi"
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+
+neo4j:
+  password: "cyclops-neo4j-pass-changeme"
+  storage: "20Gi"
+  # Neo4j Community Edition memory settings
+  heapInitialSize: "512m"
+  heapMaxSize: "2G"
+  pagecacheSize: "1G"
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
+
+clickhouse:
+  username: cyclops
+  password: "cyclops-ch-pass-changeme"
+  storage: "50Gi"
+  # Data retention — TTL policy (gün cinsinden)
+  # 0 = TTL yok (sınırsız, ÖNERILMEZ)
+  retentionDays: 90
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "8Gi"
+
+# =============================================================================
+# Application Services
+# =============================================================================
+backend:
+  replicaCount: 2
+  jwtSecretKey: "cyclops-jwt-secret-changeme-min-32chars"
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+  hpa:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+frontend:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+
+analysisOrchestrator:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+ingestionService:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+  hpa:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+
+timeseriesWriter:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+timeseriesQuery:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+graphWriter:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+graphQuery:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+changeDetectionWorker:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+# =============================================================================
+# Inspektor Gadget (eBPF)
+# privileged SCC gerektirir — cluster-admin onayı zorunlu
+# =============================================================================
+inspektorGadget:
+  image: "ghcr.io/inspektor-gadget/inspektor-gadget"
+  imageTag: "v0.48.0"
+  # JFrog'a mirror'landıktan sonra yukarıdaki global.gadgetImageRegistry kullanılır:
+  # image: "inspektor-gadget"  (global.gadgetImageRegistry prefix'i ile)
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "12Gi"

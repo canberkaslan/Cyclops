@@ -1,0 +1,40 @@
+# =============================================================================
+# Cyclops — TEST ortamı değerleri
+# Cluster: ocptest01
+# =============================================================================
+
+route:
+  host: "cyclops.apps.ocptest01.domain.bankanet.com.tr"
+
+global:
+  storageClass: "px-csi-db"
+  imageTag: "latest"   # test'te latest tag çekebiliriz
+
+clickhouse:
+  retentionDays: 30    # test'te 30 gün yeterli
+  storage: "10Gi"      # test'te küçük tutuyoruz
+
+neo4j:
+  storage: "5Gi"
+
+postgresql:
+  storage: "5Gi"
+
+rabbitmq:
+  storage: "2Gi"
+
+redis:
+  storage: "1Gi"
+
+backend:
+  replicaCount: 1
+  hpa:
+    enabled: false
+
+ingestionService:
+  replicaCount: 1
+  hpa:
+    enabled: false
+
+frontend:
+  replicaCount: 1

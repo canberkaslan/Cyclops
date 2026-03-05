@@ -1,0 +1,59 @@
+---
+# OCP: Route — Frontend (UI)
+# cyclops.apps.ocp{env}01.domain.bankanet.com.tr/ → frontend:3000
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: cyclops-ui
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+  annotations:
+    haproxy.router.openshift.io/timeout: "300s"
+spec:
+  host: {{ .Values.route.host | quote }}
+  # path yoksa / varsayılır → tüm traffic frontend'e
+  to:
+    kind: Service
+    name: frontend
+    weight: 100
+  port:
+    targetPort: http
+  {{- if .Values.route.tls.enabled }}
+  tls:
+    termination: {{ .Values.route.tls.termination }}
+    insecureEdgeTerminationPolicy: {{ .Values.route.tls.insecureEdgeTerminationPolicy }}
+    # Certificate spec YOK — cluster wildcard cert otomatik kullanılır
+  {{- end }}
+  wildcardPolicy: None
+---
+# OCP: Route — Backend API
+# cyclops.apps.ocp{env}01.domain.bankanet.com.tr/api → backend:8000
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: cyclops-api
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "cyclops.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+  annotations:
+    haproxy.router.openshift.io/timeout: "300s"
+    # WebSocket desteği
+    haproxy.router.openshift.io/websocket: "true"
+spec:
+  host: {{ .Values.route.host | quote }}
+  path: /api
+  to:
+    kind: Service
+    name: backend
+    weight: 100
+  port:
+    targetPort: http
+  {{- if .Values.route.tls.enabled }}
+  tls:
+    termination: {{ .Values.route.tls.termination }}
+    insecureEdgeTerminationPolicy: {{ .Values.route.tls.insecureEdgeTerminationPolicy }}
+  {{- end }}
+  wildcardPolicy: None
